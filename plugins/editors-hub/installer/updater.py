@@ -4,6 +4,7 @@ the owner's service, which hands it only to approved computers (a removed one ge
 fallback while there is one.
 
     updater.py            check for a newer version and put it in place (quiet; notes go in data/update.log)
+    updater.py --now      the same, even if it looked less than an hour ago (Home's watcher, when a release is out)
     updater.py --restart  restart Home, so it runs the new version
 
 Everything is downloaded and checked against the release's list of files before anything here changes, and the
@@ -57,13 +58,29 @@ def file_hash(data):
     return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
 
 
+DOWNLOAD_DEADLINE = 1200  # a release download that takes longer than this is given up and tried again later
+
+
+def read_all(r, limit, deadline=DOWNLOAD_DEADLINE):
+    """Reads a response in pieces: too big, or still going after the deadline, is an error (a stalled download
+    otherwise holds the update, and its lock, for good)."""
+    start, parts, got = time.time(), [], 0
+    while True:
+        piece = r.read(1 << 20)
+        if not piece:
+            return b"".join(parts)
+        got += len(piece)
+        if got > limit:
+            raise UpdateError("the download is bigger than a release should be")
+        if time.time() - start > deadline:
+            raise UpdateError("the download was too slow; trying again later")
+        parts.append(piece)
+
+
 def fetch(url, limit, timeout=60):
     req = urllib.request.Request(url, headers={"User-Agent": "Editors.Hub-updater", "Cache-Control": "no-cache"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        data = r.read(limit + 1)
-    if len(data) > limit:
-        raise UpdateError("the download is bigger than a release should be")
-    return data
+        return read_all(r, limit)
 
 
 def approved_service(root):
@@ -91,13 +108,11 @@ def fetch_service_zip(service, limit, timeout=300):
                                  headers={"Content-Type": "application/json", "User-Agent": "Editors.Hub-updater"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            data = r.read(limit + 1)
+            data = read_all(r, limit)
     except urllib.error.HTTPError as e:
         if e.code == 403:
             raise Refused("the owner has removed this computer, so it gets no updates")
         raise
-    if len(data) > limit:
-        raise UpdateError("the download is bigger than a release should be")
     return data
 
 
@@ -177,7 +192,7 @@ def settings_of(root):
         return {}
 
 
-def update(root=ROOT, version_url=VERSION_URL, zip_url=ZIP_URL, force=False, service=None):
+def update(root=ROOT, version_url=VERSION_URL, zip_url=ZIP_URL, force=False, service=None, now=False):
     """Returns what happened, in a few words. Trouble is raised; a computer with no internet is just no news."""
     root = Path(root)
     if os.environ.get("EDITORS_HUB_NO_UPDATES") or settings_of(root).get("auto_update") is False:
@@ -189,7 +204,7 @@ def update(root=ROOT, version_url=VERSION_URL, zip_url=ZIP_URL, force=False, ser
         last = json.loads(stamp.read_text(encoding="utf-8")).get("at", 0)
     except (OSError, ValueError):
         last = 0
-    if not force and time.time() - last < CHECK_EVERY:
+    if not force and not now and time.time() - last < CHECK_EVERY:
         return "checked recently"
     lock = data / ".update.lock"
     try:
@@ -247,7 +262,8 @@ def main():
         return
     log = ROOT / "data" / "update.log"
     try:
-        result = update(force="--force" in sys.argv, service=approved_service(ROOT))
+        # --now: Home's watcher heard a release is out, so the hourly limit doesn't hold it back
+        result = update(force="--force" in sys.argv, service=approved_service(ROOT), now="--now" in sys.argv)
     except Exception as e:  # never in the way: the studio carries on as it is, and tries again later
         result = f"couldn't update: {type(e).__name__}: {e}"
     if result not in ("checked recently", "turned off"):
