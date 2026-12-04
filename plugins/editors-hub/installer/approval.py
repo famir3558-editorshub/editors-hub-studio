@@ -425,3 +425,77 @@ def renew(data_dir):
             _write(data_dir, fresh)
             return "removed"
     return "no change"
+
+
+def machine_id():
+    """A one-way fingerprint of this computer's own hardware id (never the id itself), so the service notices a studio copied
+    to a computer the owner never approved. Empty when it can't be read: then nothing is judged on it."""
+    import os
+    import subprocess
+    import sys
+    raw = ""
+    try:
+        if os.name == "nt":
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Cryptography", 0,
+                                winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k:
+                raw = str(winreg.QueryValueEx(k, "MachineGuid")[0])
+        elif sys.platform == "darwin":
+            out = subprocess.run(["ioreg", "-rd1", "-c", "IOPlatformExpertDevice"], capture_output=True, text=True, timeout=10).stdout
+            raw = next((line.split('"')[-2] for line in out.splitlines() if "IOPlatformUUID" in line), "")
+        else:
+            for f in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
+                if Path(f).exists():
+                    raw = Path(f).read_text().strip()
+                    break
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        raw = ""
+    return hashlib.sha256(f"editors-hub:{raw}".encode()).hexdigest() if raw else ""
+
+
+def is_code(rel):
+    """The studio's own code: its .py files and web/ (the service picks the same ones)."""
+    return ("/" not in rel and rel.endswith(".py")) or rel.startswith("web/")
+
+
+def code_digest(root):
+    """(version, fingerprint) of the studio's code as it is on disk, file by file against the list its update came with.
+    Line endings don't count, as in the update's own check."""
+    root = Path(root)
+    try:
+        version = (root / "VERSION").read_text(encoding="utf-8").strip()
+    except OSError:
+        return "", ""
+    try:
+        names = json.loads((root / "update-manifest.json").read_text(encoding="utf-8"))["files"]
+    except (OSError, ValueError, KeyError, TypeError):
+        names = {}
+    lines = []
+    for rel in sorted(r for r in names if is_code(r)):
+        try:
+            h = hashlib.sha256((root / rel).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+        except OSError:
+            h = "missing"
+        lines.append(f"{rel}:{h}")
+    return version, hashlib.sha256("\n".join(lines).encode()).hexdigest()
+
+
+def check_in(data_dir, root):
+    """About once an hour: tells the owner's service which computer this really is, and its code's fingerprint. A studio
+    copied to another computer, or with its code changed, is banned there; this one then stops, as if removed."""
+    record = _read(data_dir)
+    if not config() or not record.get("token"):
+        return "nothing to check"
+    version, code = code_digest(root)
+    try:
+        status_code, data = _call("/check", {"token": record["token"], "machine": machine_id(), "version": version, "code": code})
+    except ApprovalError:
+        return "offline"
+    if status_code == 403 and data.get("removed"):
+        with _lock:
+            fresh, read = _read_record(data_dir)
+            if read and fresh.get("computer") == record.get("computer"):
+                fresh.update(token=None, removed=True)
+                _write(data_dir, fresh)
+        return "removed"
+    return "ok" if status_code == 200 else "no change"
