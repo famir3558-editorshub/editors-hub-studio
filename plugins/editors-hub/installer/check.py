@@ -132,8 +132,9 @@ def main():
         print(f"Editors.Hub couldn't turn on its auto-update: {e}")
     if not APP.is_dir():  # the public installer: the studio comes from the owner's service
         if not (DEST / "studio.py").exists():
-            print("Editors.Hub isn't on this computer yet. Say \"set up Editors.Hub\": it asks the studio's owner for a code, "
-                  "then installs the studio.")
+            print("Editors.Hub isn't on this computer yet. Say \"set up Editors.Hub\": a sign-up page opens "
+                  f"(`{PY} \"{(HERE / 'get_studio.py').as_posix()}\" page`), the studio's owner gets the code, and with it "
+                  "the studio installs.")
             return
         if loud:
             print(f"Editors.Hub {version(DEST)} is installed in {DEST}.")

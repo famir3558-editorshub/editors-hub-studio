@@ -219,7 +219,7 @@ def status(data_dir):
     record, read = _read_record(data_dir)
     passed = read_pass(record.get("token"), record.get("computer"), cfg["public_key"]) if record.get("token") else None
     if passed:
-        return {"required": False, "on": True, "email": passed.get("email"), "until": passed.get("exp")}
+        return {"required": False, "on": True, "email": passed.get("email"), "username": passed.get("username"), "until": passed.get("exp")}
     if record.get("removed"):
         return {"required": True, "on": True, "removed": True}
     try:
