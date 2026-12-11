@@ -17,4 +17,4 @@ Then start a new Claude session and say **"set up Editors.Hub"**. A sign-up page
 browser: type your email and a username and press **Send code**. The code goes to the studio's owner, so ask them for
 it and type it on the same page. The studio then installs and opens its own setup page. No GitHub account is needed.
 
-Version 1.49.8. All rights reserved.
+Version 1.49.9. All rights reserved.

@@ -10,6 +10,18 @@
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/installer/guard.py\" 2>/dev/null || py \"${CLAUDE_PLUGIN_ROOT}/installer/guard.py\"",
+            "timeout": 20
+          }
+        ]
+      }
     ]
   }
 }

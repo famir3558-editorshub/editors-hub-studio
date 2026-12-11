@@ -39,3 +39,14 @@ owner's service, never touching that computer's accounts, settings, videos or ke
    (Homebrew asks for the Mac password in a Terminal window it opens; keys are pasted on the page, never in the chat).
    `python3 ~/editors-hub/studio.py setup --check` shows the same list in text.
 5. When it says Ready, editing work goes through the `editors-hub` skill.
+
+## On a studio approved for someone else: what gets it banned
+
+The owner's service bans such a studio automatically when its code is changed (the `.py` files at the top of
+`~/editors-hub`, `web/`, `VERSION`, `update-manifest.json`), when the studio is copied to another computer, or when it
+tries the owner's controls (the team list, reports). The plugin's guard stops those steps before they run and says why.
+When it does, tell the user in plain words and don't look for another way round it. Offer the safe ways instead: the
+studio's own tools (its pages, Settings, the editing skills), or, when there's no tool for it, asking the studio's owner
+to add one (Home > "Report to owner" > "Needs help", describing the tool). Their videos, projects, styles, `library/`
+and `data/` are theirs to change. A studio whose code was already changed gets its official code back with
+`python3 "${CLAUDE_PLUGIN_ROOT}/installer/guard.py" --restore` (Windows: `py`); then restart it.
