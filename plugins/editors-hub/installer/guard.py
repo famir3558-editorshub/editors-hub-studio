@@ -30,8 +30,8 @@ SAFE_WAYS = ("Tell the user this in plain words, and don't look for another way 
 
 WHY = {
     "code": ("Stopped by Editors.Hub: this would change the studio's own code ({what}). This studio was approved by "
-             "its owner for this person, and a studio whose code is changed is banned automatically: it stops and "
-             "gets no more updates until the owner lets it back in. " + SAFE_WAYS +
+             "its owner for this person, and a studio whose code is changed is banned automatically if the official "
+             "files aren't back within 24 hours: it stops and gets no more updates until the owner lets it back in. " + SAFE_WAYS +
              " If the studio's code was already changed and needs putting back, run: " + RESTORE),
     "copy": ("Stopped by Editors.Hub: this would copy the studio itself ({what}). A studio copied to another computer "
              "is banned automatically. To use Editors.Hub on another computer, install it there fresh and ask the "
@@ -244,6 +244,11 @@ def restore():
     except Exception as e:
         print(f"The official code couldn't be put back: {e}. Try again in a while.")
         return 1
+    try:  # tells the owner's service now, so a warning on Home ends without waiting for the hourly check
+        import approval
+        approval.check_in(DEST / "data", DEST)
+    except Exception:
+        pass
     print(f"The studio's official code ({version}) is back. Restart the studio so it runs it.")
     return 0
 

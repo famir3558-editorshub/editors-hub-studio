@@ -248,6 +248,36 @@ def update(root=ROOT, version_url=VERSION_URL, zip_url=ZIP_URL, force=False, ser
         lock.unlink(missing_ok=True)
 
 
+def put_back(root=ROOT):
+    """The official files of the newest release, from the owner's service, laid over this studio. data/, library/ and
+    anything that isn't the studio's own are never touched. Returns the version."""
+    root = Path(root)
+    service = approved_service(root)
+    if not service:
+        raise UpdateError("this studio isn't approved by an owner's service, so there's nothing to fetch the files from")
+    data = root / "data"
+    lock = data / ".update.lock"
+    try:
+        if time.time() - lock.stat().st_mtime > 1800:
+            lock.unlink()
+    except FileNotFoundError:
+        pass
+    try:
+        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+    except FileExistsError:
+        raise UpdateError("the studio is updating itself right now, which puts them back too")
+    try:
+        with tempfile.TemporaryDirectory(dir=data, prefix=".restore-") as tmp:
+            zip_path = Path(tmp) / "release.zip"
+            zip_path.write_bytes(fetch_service_zip(service, MAX_DOWNLOAD))
+            app, executable = unpack(zip_path, Path(tmp) / "app")
+            version = json.loads((app / MANIFEST).read_text(encoding="utf-8")).get("version")
+            apply(app, verify(app, version), root, executable)
+        return version
+    finally:
+        lock.unlink(missing_ok=True)
+
+
 def restart(root=ROOT):
     """Home's watcher asks for this when no job or upload is running. `open` also installs the skills that changed."""
     studio = str(Path(root) / "studio.py")

@@ -219,7 +219,8 @@ def status(data_dir):
     record, read = _read_record(data_dir)
     passed = read_pass(record.get("token"), record.get("computer"), cfg["public_key"]) if record.get("token") else None
     if passed:
-        return {"required": False, "on": True, "email": passed.get("email"), "username": passed.get("username"), "until": passed.get("exp")}
+        return {"required": False, "on": True, "email": passed.get("email"), "username": passed.get("username"), "until": passed.get("exp"),
+                **({"code_warning": record["code_warning"]} if record.get("code_warning") else {})}
     if record.get("removed"):
         return {"required": True, "on": True, "removed": True}
     try:
@@ -480,9 +481,27 @@ def code_digest(root):
     return version, hashlib.sha256("\n".join(lines).encode()).hexdigest()
 
 
+def changed_code(root):
+    """The studio's code files that aren't as the release made them, by the list its update came with."""
+    root = Path(root)
+    try:
+        files = json.loads((root / "update-manifest.json").read_text(encoding="utf-8"))["files"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return ["update-manifest.json"]
+    out = []
+    for rel in sorted(r for r in files if is_code(r)):
+        try:
+            if hashlib.sha256((root / rel).read_bytes().replace(b"\r\n", b"\n")).hexdigest() != files[rel]:
+                out.append(rel)
+        except OSError:
+            out.append(rel)
+    return out
+
+
 def check_in(data_dir, root):
     """About once an hour: tells the owner's service which computer this really is, and its code's fingerprint. A studio
-    copied to another computer, or with its code changed, is banned there; this one then stops, as if removed."""
+    copied to another computer is banned there; this one then stops, as if removed. One with its code changed is warned
+    first ("warned"): Home shows how long is left to put the official files back, and only then is it banned."""
     record = _read(data_dir)
     if not config() or not record.get("token"):
         return "nothing to check"
@@ -498,4 +517,17 @@ def check_in(data_dir, root):
                 fresh.update(token=None, removed=True)
                 _write(data_dir, fresh)
         return "removed"
-    return "ok" if status_code == 200 else "no change"
+    if status_code != 200:
+        return "no change"
+    warning = data.get("code_warning")
+    warning = {"at": warning.get("at"), "until": warning["until"]} if isinstance(warning, dict) and warning.get("until") else None
+    if warning:
+        warning["files"] = changed_code(root)[:20]
+    with _lock:
+        fresh, read = _read_record(data_dir)
+        if read and fresh.get("token") and fresh.get("computer") == record.get("computer") and fresh.get("code_warning") != warning:
+            fresh.pop("code_warning", None)
+            if warning:
+                fresh["code_warning"] = warning
+            _write(data_dir, fresh)
+    return "warned" if warning else "ok"
