@@ -111,6 +111,11 @@ input:focus{border-color:var(--muted)}
 input.code{font-size:26px;letter-spacing:.45em;text-align:center;font-weight:600;padding:12px 8px 12px calc(8px + .45em)}
 .btn{font:inherit;font-weight:600;font-size:15px;border:0;border-radius:12px;padding:13px 16px;cursor:pointer;background:var(--btn);color:var(--btntext);width:100%}
 .btn:disabled{opacity:.5;cursor:default}
+.btn,.theme{transition:transform .25s cubic-bezier(.3,1.5,.5,1),opacity .2s}.btn:not(:disabled):hover{transform:translateY(-1px)}.btn:not(:disabled):active,.theme:active{transform:scale(.97)}
+body{overflow-x:hidden}
+html.round::view-transition-group(root){animation:none}html.round::view-transition-old(root){animation:none;mix-blend-mode:normal}
+html.round::view-transition-new(root){mix-blend-mode:normal;animation:round .75s cubic-bezier(.5,0,.2,1) both}
+@keyframes round{from{clip-path:circle(0 at var(--rx) var(--ry))}to{clip-path:circle(150vmax at var(--rx) var(--ry))}}
 .links{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .link{background:none;border:0;padding:0;font:inherit;font-size:13.5px;color:var(--muted);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .link:disabled{text-decoration:none;cursor:default;color:var(--faint)}
@@ -147,7 +152,7 @@ input.code{font-size:26px;letter-spacing:.45em;text-align:center;font-weight:600
 
     <div id="codeStep" hidden>
       <form id="codeForm" novalidate>
-        <h1>Type your code</h1>
+        <h1 id="codeTitle">Type your code</h1>
         <p class="muted" id="codeLead">The studio's owner got your code. Ask them for it, then type it here.</p>
         <label id="emailAgainBox" hidden>Email<input id="emailAgain" type="email" autocomplete="email" placeholder="you@email.com"></label>
         <label>Code from the owner<input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"></label>
@@ -166,15 +171,148 @@ input.code{font-size:26px;letter-spacing:.45em;text-align:center;font-weight:600
   </section>
 </main>
 <script>
+// The sign-in and sign-up pages: the code box (numbers drop in, each half fills, the halves join while the code is checked, shake
+// apart when it's wrong, fold into a green tick when it's right) and the card, which swings when the step changes and leans to the pointer.
+// The real input stays on top, see-through: typing, pasting and filling in from a message work as always.
+(function () {
+  "use strict";
+  const calm = matchMedia("(prefers-reduced-motion: reduce)"), wait = (ms) => new Promise((r) => setTimeout(r, calm.matches ? Math.min(ms, 250) : ms));
+  const SPRING = "cubic-bezier(.3,1.5,.5,1)", OUT = "cubic-bezier(.16,.84,.28,1)";
+  const CSS = `:host{display:block;position:relative;height:60px;transition:height .45s ${OUT};--ink:#f4f4f5;--on:#0b0b0c;--bed:rgba(255,255,255,.075);--knob:#2c2c30;--text:#f4f4f5;--dot:rgba(255,255,255,.28);--ok:#35c46f;--no:#ff6b60}
+:host([light]){--ink:#0b0b0c;--on:#fff;--bed:#ececee;--knob:#fff;--text:#0b0b0c;--dot:rgba(0,0,0,.25);--ok:#1ba04c;--no:#c62828}
+.row{position:absolute;inset:0;transition:transform .5s ${OUT}}
+.pill{position:absolute;top:5px;width:calc(50% - 13px);height:50px;border-radius:99px;background:var(--bed);overflow:hidden;display:flex;transition:left .42s ${SPRING},right .42s ${SPRING},width .45s cubic-bezier(.5,0,.2,1),height .45s cubic-bezier(.5,0,.2,1),top .45s cubic-bezier(.5,0,.2,1),transform .5s cubic-bezier(.4,0,.2,1.15),box-shadow .3s}
+.a{right:calc(50% + 13px);transform-origin:calc(100% - 25px) 50%}.b{left:calc(50% + 13px);transform-origin:25px 50%}
+.ink{position:absolute;inset:0;border-radius:99px;background:var(--ink);clip-path:circle(0 at 85% 50%);transition:clip-path .42s cubic-bezier(.5,0,.2,1)}
+.full .ink{clip-path:circle(150% at 85% 50%)}.full{box-shadow:0 8px 22px -8px rgba(0,0,0,.45)}
+.go{position:absolute;inset:0;border-radius:99px;background:var(--ok);transform:scaleX(0);transform-origin:0 50%}
+.d{flex:1;position:relative;display:grid;place-items:center;font:600 24px/1 Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--text);transition:color .25s,opacity .2s}
+.d::before{content:"";position:absolute;width:5px;height:5px;border-radius:50%;background:var(--dot);transition:opacity .15s}
+.has::before{opacity:0}.full .d{color:var(--on)}.d em{font-style:normal;position:relative}
+.knob{position:absolute;top:3px;left:0;z-index:1;width:34px;height:44px;margin-left:-17px;opacity:0;display:grid;place-items:center;transition:left .28s ${SPRING},opacity .15s;pointer-events:none}
+.knob i{width:34px;height:34px;border-radius:50%;background:var(--knob);box-shadow:0 2px 8px rgba(0,0,0,.28);display:grid;place-items:center}
+.knob i::after{content:"";width:2px;height:15px;border-radius:2px;background:var(--text);animation:blink 1.1s steps(1) infinite}
+:host([focus]) .knob.on{opacity:1}
+.link{position:absolute;left:50%;top:30px;width:0;height:0;display:grid;place-items:center;font:700 22px/1 Manrope,system-ui,sans-serif;color:var(--text)}
+.link s{position:absolute;text-decoration:none;width:11px;height:3px;border-radius:3px;background:var(--dot);transition:all .3s ${SPRING}}
+:host([half]) .link s{background:var(--text)}
+:host([s=check]) .a{right:calc(50% - 8px)}:host([s=check]) .b{left:calc(50% - 8px)}.d{transition:color .25s,opacity .2s,transform .4s}:host([s=check]) .a .d{transform:translateX(-7px)}:host([s=check]) .b .d{transform:translateX(7px)}
+:host([s=check]) .link s{width:6px;height:6px;background:var(--on)}
+:host([s=check]) .a{animation:wa .62s ease-in-out infinite alternate}:host([s=check]) .b{animation:wb .62s ease-in-out infinite alternate}
+:host([s=check]) .ink::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(140,140,150,.55) 50%,transparent 70%);transform:translateX(-100%);animation:sheen 1.1s .15s ease-in-out infinite}
+:host([s=check]) .b .ink::after{animation-delay:.4s}
+:host([s=wrong]) .a{right:calc(50% + 20px)}:host([s=wrong]) .b{left:calc(50% + 20px)}
+:host([s=wrong]) .pill{width:calc(50% - 22px)}
+:host([s=wrong]) .link s{width:4px;height:17px;background:var(--no);transform:translateY(-4px)}
+:host([s=wrong]) .link::after{content:"";width:4px;height:4px;border-radius:50%;background:var(--no);transform:translateY(10px)}
+:host([s=ok]){height:116px}
+:host([s=ok]) .row{transform:translate(-16px,0)}
+:host([s=ok]) .pill{height:15px;top:86px;box-shadow:none;transition:width .32s cubic-bezier(.5,0,.2,1),height .32s cubic-bezier(.5,0,.2,1),top .4s cubic-bezier(.5,0,.2,1),left .3s,right .3s,transform .42s .12s cubic-bezier(.4,0,.2,1.2)}
+:host([s=ok]) .a{width:50px;right:calc(50% - 7.5px);transform-origin:calc(100% - 7.5px) 50%;transform:rotate(45deg)}
+:host([s=ok]) .b{width:104px;left:calc(50% - 7.5px);transform-origin:7.5px 50%;transform:rotate(-52deg)}
+:host([s=ok]) .d{opacity:0}:host([s=ok]) .link{opacity:0}
+:host([s=ok]) .a .go{animation:draw .16s .42s ease-in both}:host([s=ok]) .b .go{animation:draw .3s .58s cubic-bezier(.2,.7,.3,1) both}
+.ring{position:absolute;left:50%;top:58px;width:120px;height:120px;margin:-60px;border-radius:50%;border:2px solid var(--ok);opacity:0;pointer-events:none}
+:host([s=ok]) .ring{animation:ring .8s .74s ${OUT} both}:host([s=ok]) .ring+.ring{animation-delay:.86s}
+@keyframes blink{50%{opacity:0}}
+@keyframes wa{from{transform:rotate(-2.6deg)}to{transform:rotate(2.6deg)}}@keyframes wb{from{transform:rotate(2.6deg)}to{transform:rotate(-2.6deg)}}
+@keyframes sheen{to{transform:translateX(100%)}}@keyframes draw{to{transform:scaleX(1)}}
+@keyframes ring{0%{opacity:0;transform:scale(.35)}25%{opacity:.7}100%{opacity:0;transform:scale(1.25)}}
+@media (prefers-reduced-motion:reduce){*,:host{animation-duration:.01s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01s!important}}`;
+
+  window.ehCode = function (input) {
+    const box = document.createElement("div"), host = document.createElement("div"), root = host.attachShadow({ mode: "open" });
+    box.style.cssText = "position:relative;width:100%"; host.setAttribute("aria-hidden", "true");
+    root.innerHTML = `<style>${CSS}</style><div class="row">${["a", "b"].map((k) => `<div class="pill ${k}"><i class="ink"></i><i class="knob"><i></i></i><span class="d"></span><span class="d"></span><span class="d"></span><i class="go"></i></div>`).join("")}<b class="link"><s></s></b></div><i class="ring"></i><i class="ring"></i>`;
+    input.before(box); box.append(host, input);
+    input.style.cssText += ";position:absolute!important;inset:0!important;width:100%!important;height:60px!important;margin:0!important;opacity:0!important;cursor:text;z-index:1";
+    input.placeholder = "";
+    const own = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value"), pills = [...root.querySelectorAll(".pill")], slots = [...root.querySelectorAll(".d")], knobs = [...root.querySelectorAll(".knob")];
+    const H = document.documentElement, light = () => host.toggleAttribute("light", H.classList.contains("pv-light") || H.dataset.theme === "light");
+    light(); new MutationObserver(light).observe(H, { attributes: true, attributeFilter: ["class", "data-theme"] });
+    let shown = "", state = "idle", since = 0;
+    const move = (e, k, o) => calm.matches ? null : e.animate(k, o);
+    const set = (s) => { state = s; if (s === "idle") host.removeAttribute("s"); else host.setAttribute("s", s); };
+    function draw() {
+      const now = own.get.call(input).replace(/\D/g, "").slice(0, 6);
+      slots.forEach((s, i) => {
+        if (now[i] === shown[i]) return;
+        const old = s.firstChild;
+        if (old) { s.classList.remove("has"); const r = calm.matches ? null : old.animate([{ transform: "none", opacity: 1 }, { transform: `translateY(30px) rotate(${i % 2 ? 24 : -24}deg)`, opacity: 0 }], { duration: 260, easing: "cubic-bezier(.5,0,.9,.5)", fill: "both", delay: now ? 0 : (5 - i) * 45 }); old.style.position = "absolute"; if (r) r.onfinish = () => old.remove(); else old.remove(); }
+        if (now[i]) { const e = document.createElement("em"); e.textContent = now[i]; s.append(e); s.classList.add("has");
+          move(e, [{ transform: "translateY(-30px) scale(1.15)", opacity: 0, filter: "blur(3px)" }, { transform: "translateY(0) scale(1)", opacity: 1, filter: "blur(0)" }], { duration: 340, easing: SPRING, delay: now.length - shown.length > 1 ? i * 45 : 0, fill: "backwards" }); }
+      });
+      pills.forEach((p, i) => { const full = now.length >= (i + 1) * 3, was = p.classList.contains("full");
+        p.classList.toggle("full", full);
+        if (full && !was) move(p, [{ transform: "none" }, { transform: `rotate(${i ? 4 : -4}deg) scale(1.035)` }, { transform: `rotate(${i ? -1.6 : 1.6}deg)` }, { transform: "none" }], { duration: 520, delay: 60, easing: "ease-out" });
+        const at = now.length - i * 3; knobs[i].classList.toggle("on", state === "idle" && at >= 0 && at < 3); knobs[i].style.left = `${(Math.max(0, Math.min(2, at)) + 0.5) * 33.333}%`; });
+      host.toggleAttribute("half", now.length >= 3);
+      shown = now;
+    }
+    Object.defineProperty(input, "value", { configurable: true, get() { return own.get.call(this); }, set(v) { own.set.call(this, v); draw(); } });  // the page clears and fills it too
+    input.addEventListener("input", draw);
+    const focus = () => { host.toggleAttribute("focus", document.activeElement === input); const n = input.value.length; if (document.activeElement === input) try { input.setSelectionRange(n, n); } catch (e) { /* number fields */ } };
+    for (const k of ["focus", "blur", "click"]) input.addEventListener(k, focus);
+    focus(); draw();
+    const long = () => wait(Math.max(0, 950 - (performance.now() - since)));
+    return {
+      get state() { return state; },
+      check() { if (state === "check") return; since = performance.now(); set("check"); input.readOnly = true; draw(); },
+      async wrong(tell) {  // tell(): what the page says at that moment
+        if (state === "check") await long();
+        set("wrong"); tell?.(); navigator.vibrate?.(40);
+        move(root.querySelector(".row"), [0, -9, 8, -6, 4, -2, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 420, easing: "ease-out" });
+        await wait(160); pills.forEach((p) => p.classList.remove("full"));
+        await wait(820); input.readOnly = false; input.value = "";
+        await wait(260); set("idle"); draw(); input.focus(); focus();
+      },
+      async right(tell) { if (state === "check") await long(); set("ok"); setTimeout(() => tell?.(), 600); await wait(1900); },
+      reset() { set("idle"); input.readOnly = false; input.value = ""; },
+    };
+  };
+
+  // ---- the card
+  const card = document.querySelector(".auth .card, main > .card");
+  if (!card || !card.animate) return;
+  const STEPS = "#askStep,#codeStep,#workStep,#startForm,#codeForm";
+  let tall = 0, ready = false;
+  const on = () => !calm.matches && !document.hidden;
+  function swing(from, ms) { if (on()) card.animate([{ transform: `perspective(1200px) ${from}`, opacity: 0.15 }, { opacity: 1, offset: 0.45 }, { transform: "perspective(1200px) rotateX(0deg) rotateY(0deg) translateY(0px) scale(1)", opacity: 1 }], { duration: ms, easing: "cubic-bezier(.2,.9,.25,1.08)" }); }
+  function parts(list) { if (on()) list.filter((e) => e.offsetParent).slice(0, 9).forEach((e, i) => e.animate([{ opacity: 0, transform: "translateY(20px)" }, { opacity: 1, transform: "none" }], { duration: 460, delay: 110 + i * 55, easing: OUT, fill: "backwards" })); }
+  const grow = () => { const now = card.offsetHeight; if (on() && tall && Math.abs(now - tall) > 4) { card.style.overflow = "hidden"; const a = card.animate([{ height: tall + "px" }, { height: now + "px" }], { duration: 380, easing: OUT }); a.onfinish = a.oncancel = () => { card.style.overflow = ""; }; } tall = now; };
+  new MutationObserver((recs) => {
+    const step = recs.map((r) => r.target).find((e) => e.matches?.(STEPS) && !e.hidden);
+    const fields = recs.map((r) => r.target).filter((e) => !e.hidden && !e.matches?.(STEPS));
+    if (step) { if (!ready) { ready = true; swing("rotateX(-32deg) translateY(90px) scale(.9)", 900); } else swing("rotateY(-62deg) scale(.92)", 640); parts([...(step.matches("form") ? step : step.querySelector("form") || step).children]); tall = card.offsetHeight; }
+    else { grow(); if (ready) parts(fields); }
+  }).observe(card, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
+  const start = () => { if (!ready && [...card.querySelectorAll(STEPS)].some((e) => !e.hidden)) { ready = true; tall = card.offsetHeight; swing("rotateX(-32deg) translateY(90px) scale(.9)", 900); } };
+  if (document.documentElement.classList.contains("eh-mono") && !document.documentElement.classList.contains("eh-ready")) { const w = new MutationObserver(() => { if (document.documentElement.classList.contains("eh-ready")) { w.disconnect(); ready = false; start(); } }); w.observe(document.documentElement, { attributes: true }); } else requestAnimationFrame(start);
+  if (matchMedia("(pointer: fine)").matches) {
+    let due = 0;
+    card.style.transition = "transform .35s cubic-bezier(.16,.84,.28,1)";
+    addEventListener("pointermove", (e) => { if (!due) due = requestAnimationFrame(() => { due = 0; if (!on()) return; const r = card.getBoundingClientRect(), typing = card.contains(document.activeElement) && document.activeElement.matches("input") ? 0.45 : 1;
+      const x = Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / innerWidth * 2)), y = Math.max(-1, Math.min(1, (e.clientY - r.top - r.height / 2) / innerHeight * 2));
+      card.style.transform = `perspective(1200px) rotateX(${(-y * 5 * typing).toFixed(2)}deg) rotateY(${(x * 7 * typing).toFixed(2)}deg)`; }); }, { passive: true });
+    document.addEventListener("pointerleave", () => { card.style.transform = ""; });
+  }
+})();
+</script>
+<script>
 const $ = id => document.getElementById(id);
 const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
 function paintTheme() { $("theme").innerHTML = document.documentElement.dataset.theme === "light" ? MOON : SUN; }
-$("theme").onclick = () => { const t = document.documentElement.dataset.theme === "light" ? "dark" : "light";
-  document.documentElement.dataset.theme = t; try { localStorage.setItem("eh-signup-theme", t); } catch (e) {} paintTheme(); };
+$("theme").onclick = () => { const t = document.documentElement.dataset.theme === "light" ? "dark" : "light", H = document.documentElement, r = $("theme").getBoundingClientRect();
+  const go = () => { H.dataset.theme = t; try { localStorage.setItem("eh-signup-theme", t); } catch (e) {} paintTheme(); };
+  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return go();
+  H.style.setProperty("--rx", r.left + r.width / 2 + "px"); H.style.setProperty("--ry", r.top + r.height / 2 + "px"); H.classList.add("round");  // the new look opens as a circle from the button
+  const vt = turn = document.startViewTransition(go); vt.ready.catch(() => {}); vt.finished.catch(() => {}).finally(() => { if (turn === vt) H.classList.remove("round"); }); };
+let turn = null;
 paintTheme();
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const CODE = ehCode($("code"));  // the animated code box
 let email = "", waitUntil = 0, timer = 0, polling = 0;
 function show(step) { for (const s of ["askStep", "codeStep", "workStep"]) $(s).hidden = s !== step; }
 function err(text) { $("err").textContent = text || ""; }
@@ -196,7 +334,7 @@ function tick() {
 function codeStep(lead, needEmail) {
   $("codeLead").textContent = lead;
   $("emailAgainBox").hidden = !needEmail;
-  $("code").value = ""; show("codeStep"); tick();
+  CODE.reset(); $("codeBtn").disabled = false; show("codeStep"); tick();
   (needEmail ? $("emailAgain") : $("code")).focus();
 }
 async function ask(e) {
@@ -225,7 +363,7 @@ async function resend() {
   } catch (x) { err(x.message); }
 }
 async function install(e) {
-  e && e.preventDefault(); err("");
+  e && e.preventDefault(); if (CODE.state !== "idle") return; err("");
   if (!$("emailAgainBox").hidden) {
     const em = $("emailAgain").value.trim();
     if (!EMAIL.test(em)) return err("Type the email you asked with.");
@@ -233,10 +371,9 @@ async function install(e) {
   }
   const code = $("code").value.replace(/\s+/g, "");
   if (!/^\d{6}$/.test(code)) return err("The code is 6 numbers. Ask the studio's owner for it.");
-  $("codeBtn").disabled = true;
-  try { await post("/api/install", { email, code }); $("code").value = ""; working(); }
-  catch (x) { err(x.message); }
-  finally { $("codeBtn").disabled = false; }
+  $("codeBtn").disabled = true; CODE.check();
+  try { await post("/api/install", { email, code }); poll(); }  // the code box shows the check, then the install starts
+  catch (x) { await CODE.wrong(() => err(x.message)); $("codeBtn").disabled = false; }
 }
 function paintSteps(step) {
   const order = ["code", "download", "start", "done"], at = order.indexOf(step);
@@ -250,6 +387,11 @@ async function poll() {
   try { s = await (await fetch("/api/state", { cache: "no-store" })).json(); }
   catch (e) { polling = setTimeout(poll, 1500); return; }
   const job = s.job || {};
+  if (CODE.state === "check") {
+    if (job.state === "working" && job.step === "code") { polling = setTimeout(poll, 400); return; }
+    if (job.state === "error" && job.step === "code") { email = job.email || email; await CODE.wrong(() => err(job.error)); $("codeBtn").disabled = false; return; }
+    await CODE.right(() => { $("codeTitle").textContent = "That's the one"; }); show("workStep"); $("codeTitle").textContent = "Type your code";
+  }
   if (job.state === "working") { paintSteps(job.step); polling = setTimeout(poll, 800); return; }
   if (job.state === "error") {
     email = job.email || email;
@@ -270,7 +412,8 @@ $("resend").onclick = resend;
 $("back").onclick = () => { err(""); show("askStep"); $("email").focus(); };
 $("haveCode").onclick = () => { err(""); const em = $("email").value.trim(); email = em;
   codeStep("Type the email you asked with and the code the studio's owner gave you.", true); $("emailAgain").value = em; };
-$("code").addEventListener("input", () => { $("code").value = $("code").value.replace(/\D/g, "").slice(0, 6); });
+$("code").addEventListener("input", () => { $("code").value = $("code").value.replace(/\D/g, "").slice(0, 6);
+  if ($("code").value.length === 6 && ($("emailAgainBox").hidden || EMAIL.test($("emailAgain").value.trim()))) install(); });
 
 (async () => {  // a reload keeps its place
   let s = {};

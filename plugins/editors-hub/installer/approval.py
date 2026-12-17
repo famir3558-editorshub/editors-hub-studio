@@ -292,6 +292,34 @@ def shared_call(data_dir, path, **body):
     return _signed_call(data_dir, path, body)
 
 
+def link_voice(data_dir, key, note):
+    """The recording of a spoken comment on a video's link, or None when it isn't there any more."""
+    return _recording(data_dir, "/links/voice", key=key, note=note)
+
+
+def link_picture(data_dir, key, note, i):
+    """One of the pictures on a comment on a video's link, or None when it isn't there any more."""
+    return _recording(data_dir, "/links/pic", key=key, note=note, i=i)
+
+
+def phone_voice(data_dir, vid):
+    """The recording of a note spoken in the phone app, or None when it isn't there any more."""
+    return _recording(data_dir, "/app/voice", id=vid)
+
+
+def _recording(data_dir, path, **ids):
+    token = _read(data_dir).get("token")
+    if not token or not config():
+        raise ApprovalError("This computer needs the owner's approval first.")
+    req = urllib.request.Request(config()["url"].rstrip("/") + path, method="POST", headers={"Content-Type": "application/json", "User-Agent": "Editors.Hub"},
+                                 data=json.dumps({"token": token, **ids}).encode())
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.read(8_000_000) if r.headers.get("Content-Type", "").startswith(("audio/", "image/")) else None
+    except (urllib.error.URLError, OSError) as e:
+        raise ApprovalError("That recording couldn't be downloaded. Try again in a while.") from e
+
+
 def open_board_file(data_dir, item_id):
     """A file from the online Effects panel."""
     token = _read(data_dir).get("token")
@@ -303,6 +331,45 @@ def open_board_file(data_dir, item_id):
         return urllib.request.urlopen(req, timeout=120)
     except (urllib.error.URLError, OSError) as e:
         raise ApprovalError("That file couldn't be downloaded. Try again in a while.") from e
+
+
+def send_design(data_dir, raw):
+    """One design's slides (JPEGs, one after another) for a client's link. Returns the service's name for them."""
+    token = _read(data_dir).get("token")
+    if not token or not config():
+        raise ApprovalError("This computer needs the owner's approval first.")
+    req = urllib.request.Request(config()["url"].rstrip("/") + "/choices/pic", method="POST", data=raw,
+                                 headers={"Content-Type": "application/octet-stream", "X-Studio-Pass": token, "User-Agent": "Editors.Hub"})
+    try:
+        with urllib.request.urlopen(req, timeout=180) as r:
+            return json.loads(r.read())["pic"]
+    except urllib.error.HTTPError as e:
+        try:
+            message = json.loads(e.read() or b"{}").get("error")
+        except ValueError:
+            message = None
+        err = ApprovalError(message or "The design couldn't be sent. Try again in a while.")
+        err.status = e.code
+        raise err
+    except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
+        raise ApprovalError("The design couldn't be sent. Check your internet and try again.") from e
+
+
+def open_tour_video(data_dir, version, name, span=""):
+    """A sample video of What's new, straight from the owner's Drive (`span`: the part the player asks for)."""
+    token = _read(data_dir).get("token")
+    if not token or not config():
+        raise ApprovalError("This computer needs the owner's approval first.")
+    req = urllib.request.Request(config()["url"].rstrip("/") + "/whats-new/watch", method="POST", headers={"Content-Type": "application/json", "User-Agent": "Editors.Hub", **({"Range": span} if span else {})},
+                                 data=json.dumps({"token": token, "version": version, "name": name}).encode())
+    try:
+        return urllib.request.urlopen(req, timeout=60)
+    except urllib.error.HTTPError as e:
+        err = ApprovalError("This video isn't online right now.")
+        err.status = e.code
+        raise err from e
+    except (urllib.error.URLError, OSError) as e:
+        raise ApprovalError("This video plays online. Check your internet and try again.") from e
 
 
 def open_shared_style(data_dir, key, start=0):
