@@ -179,7 +179,14 @@ def apply(app, manifest, root, executable=()):
         shutil.copy2(app / rel, tmp)
         if os.name != "nt" and (rel in executable or rel.endswith((".sh", ".command"))):
             tmp.chmod(tmp.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-        os.replace(tmp, target)
+        for attempt in range(60):  # Windows refuses the swap while another program is reading the file
+            try:
+                os.replace(tmp, target)
+                break
+            except PermissionError:
+                if attempt == 59:
+                    raise
+                time.sleep(0.05)
     for rel in previous:  # files a release dropped go; anything else in the folder was put there by someone, so it stays
         if rel not in manifest["files"] and safe_rel(rel):
             (root / rel).unlink(missing_ok=True)
