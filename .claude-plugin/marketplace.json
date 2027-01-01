@@ -4,14 +4,14 @@
     "name": "Editors.Hub"
   },
   "metadata": {
-    "description": "Editors.Hub, the video studio, is its own app now, for Windows and Mac: https://editorshub.app"
+    "description": "Editors.Hub, the video studio, is its own app now, for Windows and Mac, and open to people with an invitation."
   },
   "plugins": [
     {
       "name": "editors-hub",
       "source": "./plugins/editors-hub",
-      "description": "Editors.Hub, the video studio, is its own app now, for Windows and Mac: https://editorshub.app",
-      "version": "1.58.1",
+      "description": "Editors.Hub, the video studio, is its own app now, for Windows and Mac, and open to people with an invitation.",
+      "version": "1.58.2",
       "category": "productivity"
     }
   ]

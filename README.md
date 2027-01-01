@@ -1,7 +1,6 @@
 # Editors.Hub
 
-Editors.Hub, the video studio, is its own app for Windows and Mac: **https://editorshub.app**. Download it there and sign
-in with your email.
+Editors.Hub, the video studio, is its own app for Windows and Mac. It's open to people with an invitation.
 
 It isn't installed from here any more. This plugin only says so, and can be removed:
 
@@ -9,4 +8,4 @@ It isn't installed from here any more. This plugin only says so, and can be remo
 claude plugin uninstall editors-hub@editors-hub
 ```
 
-Version 1.58.1. All rights reserved.
+Version 1.58.2. All rights reserved.

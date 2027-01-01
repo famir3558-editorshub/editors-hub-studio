@@ -1,13 +1,13 @@
 ---
 name: editors-hub-setup
-description: Says where to get Editors.Hub, the video studio, now that it's its own app for Windows and Mac. Use when the user says "set up Editors.Hub", "install my studio", "open Editors.Hub", "open my studio" or "update Editors.Hub".
+description: Says that Editors.Hub, the video studio, is its own app for Windows and Mac now. Use when the user says "set up Editors.Hub", "install my studio", "open Editors.Hub", "open my studio" or "update Editors.Hub".
 ---
 
 # Editors.Hub is its own app
 
 Editors.Hub isn't installed or used from here any more. Tell the user, in a sentence or two:
 
-- Download the app for Windows or Mac at https://editorshub.app, open it and sign in with their email.
+- It's open to people with an invitation: whoever invited them has the app and the code for them. They open the app and sign in with their email.
 - Clients, styles and videos already on this computer stay and show up in the app.
 - The app updates itself. This plugin can be removed.
 
