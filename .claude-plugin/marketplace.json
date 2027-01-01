@@ -11,7 +11,7 @@
       "name": "editors-hub",
       "source": "./plugins/editors-hub",
       "description": "Editors.Hub, the video studio, is its own app now, for Windows and Mac: https://editorshub.app",
-      "version": "1.58.0",
+      "version": "1.58.1",
       "category": "productivity"
     }
   ]
