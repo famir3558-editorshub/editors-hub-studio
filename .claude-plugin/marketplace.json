@@ -1,0 +1,18 @@
+{
+  "name": "editors-hub",
+  "owner": {
+    "name": "Editors.Hub"
+  },
+  "metadata": {
+    "description": "Editors.Hub, the video studio, is its own app now, for Windows and Mac: https://editorshub.app"
+  },
+  "plugins": [
+    {
+      "name": "editors-hub",
+      "source": "./plugins/editors-hub",
+      "description": "Editors.Hub, the video studio, is its own app now, for Windows and Mac: https://editorshub.app",
+      "version": "1.58.0",
+      "category": "productivity"
+    }
+  ]
+}
