@@ -8,4 +8,4 @@ It isn't installed from here any more. This plugin only says so, and can be remo
 claude plugin uninstall editors-hub@editors-hub
 ```
 
-Version 1.58.2. All rights reserved.
+Version 1.58.3. All rights reserved.
